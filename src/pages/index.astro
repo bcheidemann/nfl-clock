@@ -92,6 +92,14 @@
                 line-height: 1.5;
             }
 
+            .cta-buttons {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 8px;
+                margin: 32px 0;
+            }
+
             .cta-button {
                 display: inline-block;
                 background: #667eea;
@@ -101,7 +109,6 @@
                 text-decoration: none;
                 font-size: 18px;
                 font-weight: 600;
-                margin: 32px 0;
                 transition: all 0.3s ease;
                 box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
             }
@@ -176,15 +183,23 @@
                 </div>
             </div>
 
-            <a href="/teams" class="cta-button">Choose Your Team</a>
+            <div class="cta-buttons">
+                <a href="/teams" class="cta-button">
+                    Choose Your Team
+                </a>
+                <a href="/games" class="cta-button">
+                    View Games
+                </a>
+            </div>
 
             <div class="disclaimer">
-                <strong>Disclaimer:</strong> NFL Clock is an unofficial, fan-made
-                website and is not affiliated with, endorsed by, or connected to
-                the National Football League (NFL) or any of its teams. All team
-                names, logos, and trademarks are property of their respective owners.
-                This website is provided for informational and entertainment purposes
-                only under fair use principles.
+                <strong>Disclaimer:</strong> NFL Clock is an unofficial,
+                fan-made website and is not affiliated with, endorsed by, or
+                connected to the National Football League (NFL) or any of its
+                teams. All team names, logos, and trademarks are property of
+                their respective owners. This website is provided for
+                informational and entertainment purposes only under fair use
+                principles.
             </div>
         </div>
     </body>
