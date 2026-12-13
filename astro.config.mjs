@@ -10,7 +10,7 @@ export default defineConfig({
       DVOA_SOURCE: envField.enum({
         context: "server",
         access: "public",
-        values: ["ftn", "mock"],
+        values: ["ftn", "mock", "none"],
         default: "ftn",
       }),
       SCHEDULE_SOURCE: envField.string({

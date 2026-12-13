@@ -1,501 +1,598 @@
 ---
-import type { DvoaResult } from "../lib/dvoa/types";
+import type { DvoaSnapshot } from "../lib/dvoa/types";
 import type { GameSchema } from "../lib/schedule/types";
 import { teams } from "../teams";
 
 export interface Props {
-  season: string;
-  week: string;
-  games: GameSchema[];
-  dvoa: DvoaResult & { source: "ftn" | "mock" };
-  label: string;
-  seasonOptions: { year: string; path: string }[];
-  weekOptions: {
+    season: string;
     week: string;
+    games: GameSchema[];
+    dvoa: DvoaSnapshot;
     label: string;
-    path: string;
-    start: string;
-    end: string;
-    current: boolean;
-  }[];
-  previous?: string;
-  next?: string;
+    seasonOptions: { year: string; path: string }[];
+    weekOptions: {
+        week: string;
+        label: string;
+        path: string;
+        start: string;
+        end: string;
+        current: boolean;
+    }[];
+    previous?: string;
+    next?: string;
 }
 
-const { season, week, games, dvoa, label, seasonOptions, weekOptions, previous, next } = Astro.props;
-const { ratings, source, throughWeek } = dvoa;
-const ratingsLabel = source === "mock"
-  ? "DVOA values are mock data."
-  : throughWeek === undefined
-    ? "FTN DVOA is unavailable for this season."
-    : `FTN DVOA through Week ${throughWeek} of the ${season} season.`;
+const {
+    season,
+    week,
+    games,
+    dvoa,
+    label,
+    seasonOptions,
+    weekOptions,
+    previous,
+    next,
+} = Astro.props;
 const title = `${season} · ${label}`;
 const teamsByName = new Map(teams.map((team) => [team.name, team.id]));
 const formatDvoa = (value: number | undefined) =>
-  value === undefined ? "—" : `${value.toFixed(1)}%`;
+    value === undefined ? "—" : `${value.toFixed(1)}%`;
 const differenceFormat = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-  signDisplay: "exceptZero",
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    signDisplay: "exceptZero",
 });
 const getRatingStyle = (value: number | undefined, scale = 30) => {
-  if (value === undefined) {
-    return { tone: "missing", strength: 0 } as const;
-  }
-  const rounded = Math.round(value * 10) / 10;
-  if (rounded === 0) {
-    return { tone: "neutral", strength: 0 } as const;
-  }
-  const strength = Math.min(Math.abs(rounded) / scale, 1);
-  return {
-    tone: rounded > 0 ? "positive" : "negative",
-    strength: Number(strength.toFixed(3)),
-  } as const;
+    if (value === undefined) {
+        return { tone: "missing", strength: 0 } as const;
+    }
+    const rounded = Math.round(value * 10) / 10;
+    if (rounded === 0) {
+        return { tone: "neutral", strength: 0 } as const;
+    }
+    const strength = Math.min(Math.abs(rounded) / scale, 1);
+    return {
+        tone: rounded > 0 ? "positive" : "negative",
+        strength: Number(strength.toFixed(3)),
+    } as const;
 };
 ---
 
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NFL Clock - {title}</title>
-    <link rel="icon" href="/favicon.svg" />
-    <link rel="stylesheet" href="/styles/theme.css" />
-  </head>
-  <body>
-    <main>
-      <header class="week-header">
-        <h1>{title}</h1>
-        <p>{ratingsLabel} The difference is home minus away in percentage points.</p>
-      </header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>NFL Clock - {title}</title>
+        <link rel="icon" href="/favicon.svg" />
+        <link rel="stylesheet" href="/styles/theme.css" />
+    </head>
+    <body>
+        <main>
+            <nav class="week-nav" aria-label="Schedule navigation">
+                <label>
+                    Season
+                    <select
+                        data-schedule-picker
+                        disabled={seasonOptions.length === 1}
+                    >
+                        {seasonOptions.map(({ year, path }) => (
+                            <option value={path} selected={year === season}>
+                                {year}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label>
+                    Week
+                    <select data-schedule-picker>
+                        {weekOptions.map((option) => (
+                            <option
+                                value={option.path}
+                                selected={option.week === week}
+                                data-label={option.label}
+                                data-start={option.start}
+                                data-end={option.end}
+                            >
+                                {option.current
+                                    ? `${option.label} (Current week)`
+                                    : option.label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                {previous ? (
+                    <a href={previous} rel="prev">
+                        Previous week
+                    </a>
+                ) : (
+                    <span aria-disabled="true">Previous week</span>
+                )}
+                {next ? (
+                    <a href={next} rel="next">
+                        Next week
+                    </a>
+                ) : (
+                    <span aria-disabled="true">Next week</span>
+                )}
+            </nav>
 
-      <nav class="week-nav" aria-label="Schedule navigation">
-        <label>
-          Season
-          <select data-schedule-picker disabled={seasonOptions.length === 1}>
-            {seasonOptions.map(({ year, path }) => (
-              <option value={path} selected={year === season}>{year}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Week
-          <select data-schedule-picker>
-            {weekOptions.map((option) => (
-              <option
-                value={option.path}
-                selected={option.week === week}
-                data-label={option.label}
-                data-start={option.start}
-                data-end={option.end}
-              >{option.current ? `${option.label} (Current week)` : option.label}</option>
-            ))}
-          </select>
-        </label>
-        {previous
-          ? <a href={previous} rel="prev">Previous week</a>
-          : <span aria-disabled="true">Previous week</span>}
-        {next
-          ? <a href={next} rel="next">Next week</a>
-          : <span aria-disabled="true">Next week</span>}
-      </nav>
+            <ul class="games" aria-label={`Games for ${title}`}>
+                {games.map(({ teams: { away, home }, status }) => {
+                    const awayId = teamsByName.get(away.name);
+                    const homeId = teamsByName.get(home.name);
+                    const awayDvoa =
+                        awayId === undefined
+                            ? undefined
+                            : dvoa.ratings.get(awayId);
+                    const homeDvoa =
+                        homeId === undefined
+                            ? undefined
+                            : dvoa.ratings.get(homeId);
+                    const hasFinalScore =
+                        status === "Final" &&
+                        away.score !== undefined &&
+                        home.score !== undefined;
+                    const rawDifference =
+                        homeDvoa === undefined || awayDvoa === undefined
+                            ? undefined
+                            : homeDvoa - awayDvoa;
+                    const difference =
+                        rawDifference === undefined
+                            ? undefined
+                            : `${differenceFormat.format(rawDifference)} pp`;
+                    const differenceStyle = getRatingStyle(rawDifference);
+                    const matchup = [
+                        {
+                            side: "Away",
+                            team: away,
+                            id: awayId,
+                            dvoa: awayDvoa,
+                            dvoaStyle: getRatingStyle(awayDvoa),
+                        },
+                        {
+                            side: "Home",
+                            team: home,
+                            id: homeId,
+                            dvoa: homeDvoa,
+                            dvoaStyle: getRatingStyle(homeDvoa),
+                        },
+                    ];
 
-      <ul class="games" aria-label={`Games for ${title}`}>
-        {games.map(({ teams: { away, home }, status }) => {
-          const awayId = teamsByName.get(away.name);
-          const homeId = teamsByName.get(home.name);
-          const awayDvoa = awayId === undefined ? undefined : ratings.get(awayId);
-          const homeDvoa = homeId === undefined ? undefined : ratings.get(homeId);
-          const hasFinalScore =
-            status === "Final" && away.score !== undefined && home.score !== undefined;
-          const rawDifference = homeDvoa === undefined || awayDvoa === undefined
-            ? undefined
-            : homeDvoa - awayDvoa;
-          const difference = rawDifference === undefined
-            ? "—"
-            : `${differenceFormat.format(rawDifference)} pp`;
-          const differenceStyle = getRatingStyle(rawDifference);
-          const matchup = [
-            { side: "Away", team: away, id: awayId, dvoa: awayDvoa, dvoaStyle: getRatingStyle(awayDvoa) },
-            { side: "Home", team: home, id: homeId, dvoa: homeDvoa, dvoaStyle: getRatingStyle(homeDvoa) },
-          ];
-
-          return (
-            <li class="game-card">
-              <table aria-label={`${away.name} at ${home.name}`}>
-                <thead>
-                  <tr>
-                    <th scope="col">Team</th>
-                    {hasFinalScore && <th scope="col" class="value">Final</th>}
-                    <th scope="col" class="value">DVOA</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {matchup.map(({ side, team, id, dvoa, dvoaStyle }) => (
-                    <tr>
-                      <th scope="row">
-                        <div class="team">
-                          {id && <img src={`/teams/${id}/logo.png`} alt="" width="40" height="40" />}
-                          <div>
-                            <span class="side">{side}</span>
-                            {id ? <a href={`/teams/${id}`}>{team.name}</a> : team.name}
-                          </div>
-                        </div>
-                      </th>
-                      {hasFinalScore && <td class="value score">{team.score}</td>}
-                      <td class="value">
-                        <span
-                          class="dvoa-value"
-                          data-tone={dvoaStyle.tone}
-                          style={dvoaStyle.strength > 0 ? `--strength: ${dvoaStyle.strength}` : undefined}
-                        >
-                          {formatDvoa(dvoa)}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div
-                class="difference"
-                data-tone={differenceStyle.tone}
-                style={differenceStyle.strength > 0 ? `--strength: ${differenceStyle.strength}` : undefined}
-              >
-                <span>DVOA difference</span>
-                <strong class="value">{difference}</strong>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </main>
-  </body>
+                    return (
+                        <li class="game-card">
+                            <table aria-label={`${away.name} at ${home.name}`}>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Team</th>
+                                        {hasFinalScore && (
+                                            <th scope="col" class="value">
+                                                Final
+                                            </th>
+                                        )}
+                                        <th scope="col" class="value">
+                                            DVOA
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {matchup.map(
+                                        ({
+                                            side,
+                                            team,
+                                            id,
+                                            dvoa,
+                                            dvoaStyle,
+                                        }) => (
+                                            <tr>
+                                                <th scope="row">
+                                                    <div class="team">
+                                                        {id && (
+                                                            <img
+                                                                src={`/teams/${id}/logo.png`}
+                                                                alt=""
+                                                                width="40"
+                                                                height="40"
+                                                            />
+                                                        )}
+                                                        <div>
+                                                            <span class="side">
+                                                                {side}
+                                                            </span>
+                                                            {id ? (
+                                                                <a
+                                                                    href={`/teams/${id}`}
+                                                                >
+                                                                    {team.name}
+                                                                </a>
+                                                            ) : (
+                                                                team.name
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </th>
+                                                {hasFinalScore && (
+                                                    <td class="value score">
+                                                        {team.score}
+                                                    </td>
+                                                )}
+                                                <td class="value">
+                                                    <span
+                                                        class="dvoa-value"
+                                                        data-tone={
+                                                            dvoaStyle.tone
+                                                        }
+                                                        style={
+                                                            dvoaStyle.strength >
+                                                            0
+                                                                ? `--strength: ${dvoaStyle.strength}`
+                                                                : undefined
+                                                        }
+                                                    >
+                                                        {formatDvoa(dvoa)}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        ),
+                                    )}
+                                </tbody>
+                            </table>
+                            {difference && (
+                                <div
+                                    class="difference"
+                                    data-tone={differenceStyle.tone}
+                                    style={
+                                        differenceStyle.strength > 0
+                                            ? `--strength: ${differenceStyle.strength}`
+                                            : undefined
+                                    }
+                                >
+                                    <span>DVOA difference</span>
+                                    <strong class="value">{difference}</strong>
+                                </div>
+                            )}
+                        </li>
+                    );
+                })}
+            </ul>
+        </main>
+    </body>
 </html>
 
 <script>
-  import { Temporal } from "temporal-polyfill";
+    import { Temporal } from "temporal-polyfill";
 
-  const today = Temporal.Now.plainDateISO("America/New_York").toString();
-  let currentWeekPath: string | undefined;
-  let selectedIsCurrent = false;
-  for (const option of document.querySelectorAll<HTMLOptionElement>("option[data-start][data-end][data-label]")) {
-    const { start, end, label } = option.dataset;
-    if (start && end && label) {
-      const isCurrent = start <= today && today < end;
-      option.textContent = isCurrent ? `${label} (Current week)` : label;
-      if (isCurrent) {
-        currentWeekPath = option.value;
-        if (option.selected) {
-          selectedIsCurrent = true;
+    const today = Temporal.Now.plainDateISO("America/New_York").toString();
+    let currentWeekPath: string | undefined;
+    let selectedIsCurrent = false;
+    for (const option of document.querySelectorAll<HTMLOptionElement>(
+        "option[data-start][data-end][data-label]",
+    )) {
+        const { start, end, label } = option.dataset;
+        if (start && end && label) {
+            const isCurrent = start <= today && today < end;
+            option.textContent = isCurrent ? `${label} (Current week)` : label;
+            if (isCurrent) {
+                currentWeekPath = option.value;
+                if (option.selected) {
+                    selectedIsCurrent = true;
+                }
+            }
         }
-      }
     }
-  }
 
-  if (
-    (window.location.pathname === "/games" || window.location.pathname === "/games/") &&
-    currentWeekPath &&
-    !selectedIsCurrent
-  ) {
-    window.location.replace(currentWeekPath);
-  }
+    if (
+        (window.location.pathname === "/games" ||
+            window.location.pathname === "/games/") &&
+        currentWeekPath &&
+        !selectedIsCurrent
+    ) {
+        window.location.replace(currentWeekPath);
+    }
 
-  for (const picker of document.querySelectorAll<HTMLSelectElement>("[data-schedule-picker]")) {
-    picker.addEventListener("change", () => window.location.assign(picker.value));
-  }
+    for (const picker of document.querySelectorAll<HTMLSelectElement>(
+        "[data-schedule-picker]",
+    )) {
+        picker.addEventListener("change", () =>
+            window.location.assign(picker.value),
+        );
+    }
 </script>
 
 <style>
-  * {
-    box-sizing: border-box;
-  }
+    * {
+        box-sizing: border-box;
+    }
 
-  body {
-    margin: 0;
-    min-height: 100vh;
-    background: linear-gradient(135deg, var(--bg-gradient-start), var(--bg-gradient-end));
-    color: var(--text-primary);
-    font-family:
-      -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
-      Ubuntu, Cantarell, sans-serif;
-  }
+    body {
+        margin: 0;
+        min-height: 100vh;
+        background: linear-gradient(
+            135deg,
+            var(--bg-gradient-start),
+            var(--bg-gradient-end)
+        );
+        color: var(--text-primary);
+        font-family:
+            -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+            Ubuntu, Cantarell, sans-serif;
+    }
 
-  main {
-    max-width: 1000px;
-    margin: auto;
-    padding: 40px 20px;
-  }
-
-  .week-header {
-    margin-bottom: 24px;
-    text-align: center;
-  }
-
-  h1 {
-    margin: 0;
-    font-size: var(--font-2xl);
-    letter-spacing: -0.5px;
-  }
-
-  p {
-    margin: 8px 0 0;
-    color: var(--text-secondary);
-    font-size: var(--font-sm);
-  }
-
-  .week-nav {
-    display: grid;
-    grid-template-columns: auto auto auto auto;
-    align-items: end;
-    justify-content: center;
-    gap: 12px;
-    margin-bottom: 20px;
-  }
-
-  .week-nav label {
-    display: grid;
-    gap: 4px;
-    color: var(--text-secondary);
-    font-size: var(--font-sm);
-    font-weight: 600;
-  }
-
-  .week-nav a,
-  .week-nav span,
-  .week-nav select {
-    min-height: 44px;
-    padding: 8px 12px;
-    border: 1px solid var(--border-light);
-    border-radius: 10px;
-    background: var(--bg-white);
-    color: var(--text-primary);
-    font: inherit;
-  }
-
-  .week-nav a,
-  .week-nav span {
-    display: grid;
-    place-items: center;
-    text-align: center;
-    font-size: var(--font-sm);
-    font-weight: 600;
-  }
-
-  .week-nav a:hover {
-    border-color: var(--accent-primary);
-  }
-
-  .week-nav span,
-  .week-nav select:disabled {
-    color: var(--text-muted);
-  }
-
-  .week-nav select {
-    width: 100%;
-    color-scheme: light dark;
-  }
-
-  .games {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .game-card {
-    padding: 20px;
-    background: var(--bg-white);
-    border-radius: 20px;
-    box-shadow: 0 20px 60px var(--shadow-xl);
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  th,
-  td {
-    padding: 10px 0;
-    text-align: left;
-  }
-
-  thead th,
-  .side {
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-  }
-
-  thead th {
-    padding-top: 0;
-  }
-
-  tbody tr {
-    border-top: 1px solid var(--border-light);
-  }
-
-  tbody th {
-    color: var(--text-secondary);
-    font-weight: 600;
-  }
-
-  .team {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .team img {
-    flex: none;
-    padding: 4px;
-    border-radius: 50%;
-    background: white;
-    box-shadow: 0 4px 12px var(--shadow-md);
-    object-fit: contain;
-  }
-
-  .side {
-    display: block;
-    margin-bottom: 2px;
-  }
-
-  a {
-    color: inherit;
-    text-decoration: none;
-  }
-
-  a:hover,
-  a:focus-visible {
-    text-decoration: underline;
-  }
-
-  .value {
-    padding-left: 12px;
-    text-align: right;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .score {
-    font-weight: 700;
-  }
-
-  [data-tone="positive"] {
-    --tone-color: var(--result-win);
-  }
-
-  [data-tone="negative"] {
-    --tone-color: var(--result-loss);
-  }
-
-  [data-tone="positive"],
-  [data-tone="negative"] {
-    --tone-text: var(--tone-color);
-    --tone-text: color-mix(
-      in srgb,
-      var(--tone-color) calc(42% + var(--strength, 0) * 40%),
-      var(--text-primary)
-    );
-  }
-
-  .dvoa-value {
-    display: inline-block;
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-weight: 600;
-  }
-
-  .dvoa-value[data-tone="positive"],
-  .dvoa-value[data-tone="negative"] {
-    color: var(--tone-text);
-    background: color-mix(
-      in srgb,
-      var(--tone-color) calc(4% + var(--strength, 0) * 10%),
-      transparent
-    );
-  }
-
-  .dvoa-value[data-tone="neutral"] {
-    color: var(--text-secondary);
-    background: color-mix(in srgb, var(--text-muted) 8%, transparent);
-  }
-
-  .dvoa-value[data-tone="missing"] {
-    padding-right: 0;
-    color: var(--text-muted);
-    font-weight: 400;
-  }
-
-  .difference {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: 6px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: var(--bg-white-overlay);
-    box-shadow: inset 0 0 0 1px var(--border-light);
-    color: var(--text-secondary);
-    font-size: var(--font-sm);
-  }
-
-  .difference[data-tone="positive"],
-  .difference[data-tone="negative"] {
-    background: color-mix(
-      in srgb,
-      var(--tone-color) calc(4% + var(--strength, 0) * 8%),
-      var(--bg-white-overlay)
-    );
-    box-shadow: inset 0 0 0 1px
-      color-mix(
-        in srgb,
-        var(--tone-color) calc(22% + var(--strength, 0) * 38%),
-        var(--border-light)
-      );
-  }
-
-  .difference strong {
-    color: var(--text-primary);
-  }
-
-  .difference[data-tone="positive"] strong,
-  .difference[data-tone="negative"] strong {
-    color: var(--tone-text);
-  }
-
-  .difference[data-tone="neutral"] strong {
-    color: var(--text-secondary);
-  }
-
-  .difference[data-tone="missing"] strong {
-    color: var(--text-muted);
-    font-weight: 500;
-  }
-
-  @media (max-width: 769px) {
     main {
-      max-width: 520px;
-      padding: 24px 12px;
+        max-width: 1000px;
+        margin: auto;
+        padding: 40px 20px;
+    }
+
+    .week-header {
+        margin-bottom: 24px;
+        text-align: center;
+    }
+
+    h1 {
+        margin: 0;
+        font-size: var(--font-2xl);
+        letter-spacing: -0.5px;
+    }
+
+    p {
+        margin: 8px 0 0;
+        color: var(--text-secondary);
+        font-size: var(--font-sm);
     }
 
     .week-nav {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      justify-content: stretch;
+        display: grid;
+        grid-template-columns: auto auto auto auto;
+        align-items: end;
+        justify-content: center;
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .week-nav label {
+        display: grid;
+        gap: 4px;
+        color: var(--text-secondary);
+        font-size: var(--font-sm);
+        font-weight: 600;
+    }
+
+    .week-nav a,
+    .week-nav span,
+    .week-nav select {
+        min-height: 44px;
+        padding: 8px 12px;
+        border: 1px solid var(--border-light);
+        border-radius: 10px;
+        background: var(--bg-white);
+        color: var(--text-primary);
+        font: inherit;
+    }
+
+    .week-nav a,
+    .week-nav span {
+        display: grid;
+        place-items: center;
+        text-align: center;
+        font-size: var(--font-sm);
+        font-weight: 600;
+    }
+
+    .week-nav a:hover {
+        border-color: var(--accent-primary);
+    }
+
+    .week-nav span,
+    .week-nav select:disabled {
+        color: var(--text-muted);
+    }
+
+    .week-nav select {
+        width: 100%;
+        color-scheme: light dark;
     }
 
     .games {
-      grid-template-columns: 1fr;
-      gap: 16px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
     }
 
     .game-card {
-      padding: 16px;
+        padding: 20px;
+        background: var(--bg-white);
+        border-radius: 20px;
+        box-shadow: 0 20px 60px var(--shadow-xl);
     }
-  }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    th,
+    td {
+        padding: 10px 0;
+        text-align: left;
+    }
+
+    thead th,
+    .side {
+        color: var(--text-muted);
+        font-size: var(--font-xs);
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+    }
+
+    thead th {
+        padding-top: 0;
+    }
+
+    tbody tr {
+        border-top: 1px solid var(--border-light);
+    }
+
+    tbody th {
+        color: var(--text-secondary);
+        font-weight: 600;
+    }
+
+    .team {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .team img {
+        flex: none;
+        padding: 4px;
+        border-radius: 50%;
+        background: white;
+        box-shadow: 0 4px 12px var(--shadow-md);
+        object-fit: contain;
+    }
+
+    .side {
+        display: block;
+        margin-bottom: 2px;
+    }
+
+    a {
+        color: inherit;
+        text-decoration: none;
+    }
+
+    a:hover,
+    a:focus-visible {
+        text-decoration: underline;
+    }
+
+    .value {
+        padding-left: 12px;
+        text-align: right;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .score {
+        font-weight: 700;
+    }
+
+    [data-tone="positive"] {
+        --tone-color: var(--result-win);
+    }
+
+    [data-tone="negative"] {
+        --tone-color: var(--result-loss);
+    }
+
+    [data-tone="positive"],
+    [data-tone="negative"] {
+        --tone-text: var(--tone-color);
+        --tone-text: color-mix(
+            in srgb,
+            var(--tone-color) calc(42% + var(--strength, 0) * 40%),
+            var(--text-primary)
+        );
+    }
+
+    .dvoa-value {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 6px;
+        font-weight: 600;
+    }
+
+    .dvoa-value[data-tone="positive"],
+    .dvoa-value[data-tone="negative"] {
+        color: var(--tone-text);
+        background: color-mix(
+            in srgb,
+            var(--tone-color) calc(4% + var(--strength, 0) * 10%),
+            transparent
+        );
+    }
+
+    .dvoa-value[data-tone="neutral"] {
+        color: var(--text-secondary);
+        background: color-mix(in srgb, var(--text-muted) 8%, transparent);
+    }
+
+    .dvoa-value[data-tone="missing"] {
+        padding-right: 0;
+        color: var(--text-muted);
+        font-weight: 400;
+    }
+
+    .difference {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 6px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--bg-white-overlay);
+        box-shadow: inset 0 0 0 1px var(--border-light);
+        color: var(--text-secondary);
+        font-size: var(--font-sm);
+    }
+
+    .difference[data-tone="positive"],
+    .difference[data-tone="negative"] {
+        background: color-mix(
+            in srgb,
+            var(--tone-color) calc(4% + var(--strength, 0) * 8%),
+            var(--bg-white-overlay)
+        );
+        box-shadow: inset 0 0 0 1px
+            color-mix(
+                in srgb,
+                var(--tone-color) calc(22% + var(--strength, 0) * 38%),
+                var(--border-light)
+            );
+    }
+
+    .difference strong {
+        color: var(--text-primary);
+    }
+
+    .difference[data-tone="positive"] strong,
+    .difference[data-tone="negative"] strong {
+        color: var(--tone-text);
+    }
+
+    .difference[data-tone="neutral"] strong {
+        color: var(--text-secondary);
+    }
+
+    .difference[data-tone="missing"] strong {
+        color: var(--text-muted);
+        font-weight: 500;
+    }
+
+    @media (max-width: 769px) {
+        main {
+            max-width: 520px;
+            padding: 24px 12px;
+        }
+
+        .week-nav {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            justify-content: stretch;
+        }
+
+        .games {
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+
+        .game-card {
+            padding: 16px;
+        }
+    }
 </style>
