@@ -43,6 +43,7 @@ const seasonSchema = z.object({ season: z.number() });
 const rowSchema = z
   .object({
     game_id: z.string(),
+    week: z.number().int(),
     game_type: z.enum(GAME_TYPES),
     gameday: z.iso.date(),
     gametime: z.string().regex(/^\d{2}:\d{2}$/),
@@ -90,7 +91,7 @@ export const nflverseSource: ScheduleSource = {
 
         games.push({
           id: row.game_id,
-          season: { type: GAME_TYPE_NAMES[row.game_type] },
+          season: { year: currentSeason, type: GAME_TYPE_NAMES[row.game_type], week: row.week },
           teams: {
             away: { name: row.away_team, score: row.away_score ?? undefined },
             home: { name: row.home_team, score: row.home_score ?? undefined },

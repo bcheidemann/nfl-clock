@@ -1,0 +1,166 @@
+---
+import { getCollection } from "astro:content";
+import { loadDvoa } from "../../../lib/dvoa";
+import type { GameSchema } from "../../../lib/schedule/types";
+import { teams } from "../../../teams";
+
+export async function getStaticPaths() {
+  const weeks = new Map<string, GameSchema[]>();
+
+  for (const { data: game } of await getCollection("schedule")) {
+    const { year, week, type } = game.season;
+    const routeWeek = type === "Preseason" ? `preseason-${week}` : String(week);
+    const key = `${year}/${routeWeek}`;
+    const games = weeks.get(key) ?? [];
+    games.push(game);
+    weeks.set(key, games);
+  }
+
+  return Promise.all(
+    Array.from(weeks, async ([key, games]) => {
+      const [season, week] = key.split("/");
+      const ratings = await loadDvoa(Number(season), games[0].season.week);
+
+      return {
+        params: { season, week },
+        props: {
+          games: games.sort((a, b) => a.date.getTime() - b.date.getTime()),
+          ratings,
+        },
+      };
+    }),
+  );
+}
+
+const { season } = Astro.params;
+const { games, ratings } = Astro.props;
+const { week, type } = games[0].season;
+const title = type === "Preseason"
+  ? `${season} Preseason · Week ${week}`
+  : `${season} · Week ${week}`;
+const teamsByName = new Map(teams.map((team) => [team.name, team.id]));
+const getDvoa = (name: string) => ratings.get(teamsByName.get(name) ?? "");
+const formatDvoa = (value: number | undefined) =>
+  value === undefined ? "—" : `${value.toFixed(1)}%`;
+const differenceFormat = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: "exceptZero",
+});
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NFL Clock - {title}</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles/theme.css" />
+  </head>
+  <body>
+    <main>
+      <h1>{title}</h1>
+      <p>DVOA values are mock data. The difference is home minus away in percentage points.</p>
+      <div class="games">
+        <table aria-label={`Games for ${title}`}>
+          <thead>
+            <tr>
+              <th scope="col">Away</th>
+              <th scope="col" class="rating">DVOA</th>
+              <th scope="col">Home</th>
+              <th scope="col" class="rating">DVOA</th>
+              <th scope="col" class="rating">Difference</th>
+            </tr>
+          </thead>
+          <tbody>
+            {games.map(({ teams: { away, home }, status }) => {
+              const awayDvoa = getDvoa(away.name);
+              const homeDvoa = getDvoa(home.name);
+              const hasFinalScore =
+                status === "Final" && away.score !== undefined && home.score !== undefined;
+              return (
+                <tr>
+                  <td>
+                    {away.name}
+                    {hasFinalScore && <strong class="score" aria-label={`Final score ${away.score}`}>{away.score}</strong>}
+                  </td>
+                  <td class="rating">{formatDvoa(awayDvoa)}</td>
+                  <td>
+                    {home.name}
+                    {hasFinalScore && <strong class="score" aria-label={`Final score ${home.score}`}>{home.score}</strong>}
+                  </td>
+                  <td class="rating">{formatDvoa(homeDvoa)}</td>
+                  <td class="rating">
+                    {homeDvoa === undefined || awayDvoa === undefined
+                      ? "—"
+                      : `${differenceFormat.format(homeDvoa - awayDvoa)} pp`}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </body>
+</html>
+
+<style>
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: linear-gradient(135deg, var(--bg-gradient-start), var(--bg-gradient-end));
+    color: var(--text-primary);
+    font-family: system-ui, sans-serif;
+  }
+
+  main {
+    max-width: 60rem;
+    margin: auto;
+    padding: 2rem clamp(0.75rem, 4vw, 2rem);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: var(--font-2xl);
+  }
+
+  p {
+    color: var(--text-secondary);
+  }
+
+  .games {
+    background: var(--bg-white);
+    border: 1px solid var(--border-light);
+    border-radius: 1rem;
+    overflow: hidden;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-sm);
+  }
+
+  th,
+  td {
+    padding: 0.75rem clamp(0.25rem, 2vw, 1rem);
+    text-align: left;
+  }
+
+  td {
+    border-top: 1px solid var(--border-light);
+  }
+
+  .score {
+    display: block;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rating {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+</style>

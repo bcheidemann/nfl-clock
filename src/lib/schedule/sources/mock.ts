@@ -52,7 +52,7 @@ export const mockSource: ScheduleSource = {
 
       return week.map(([home, away], indexInWeek) => ({
         id: `mock-${weekIndex}-${indexInWeek}`,
-        season: { type: "Regular Season" },
+        season: { year: seasonYear, type: "Regular Season", week: weekIndex + 1 },
         teams: {
           away: { name: away },
           home: { name: home },
