@@ -39,7 +39,6 @@ const title = type === "Preseason"
   ? `${season} Preseason · Week ${week}`
   : `${season} · Week ${week}`;
 const teamsByName = new Map(teams.map((team) => [team.name, team.id]));
-const getDvoa = (name: string) => ratings.get(teamsByName.get(name) ?? "");
 const formatDvoa = (value: number | undefined) =>
   value === undefined ? "—" : `${value.toFixed(1)}%`;
 const differenceFormat = new Intl.NumberFormat("en-US", {
@@ -60,107 +59,225 @@ const differenceFormat = new Intl.NumberFormat("en-US", {
   </head>
   <body>
     <main>
-      <h1>{title}</h1>
-      <p>DVOA values are mock data. The difference is home minus away in percentage points.</p>
-      <div class="games">
-        <table aria-label={`Games for ${title}`}>
-          <thead>
-            <tr>
-              <th scope="col">Away</th>
-              <th scope="col" class="rating">DVOA</th>
-              <th scope="col">Home</th>
-              <th scope="col" class="rating">DVOA</th>
-              <th scope="col" class="rating">Difference</th>
-            </tr>
-          </thead>
-          <tbody>
-            {games.map(({ teams: { away, home }, status }) => {
-              const awayDvoa = getDvoa(away.name);
-              const homeDvoa = getDvoa(home.name);
-              const hasFinalScore =
-                status === "Final" && away.score !== undefined && home.score !== undefined;
-              return (
-                <tr>
-                  <td>
-                    {away.name}
-                    {hasFinalScore && <strong class="score" aria-label={`Final score ${away.score}`}>{away.score}</strong>}
-                  </td>
-                  <td class="rating">{formatDvoa(awayDvoa)}</td>
-                  <td>
-                    {home.name}
-                    {hasFinalScore && <strong class="score" aria-label={`Final score ${home.score}`}>{home.score}</strong>}
-                  </td>
-                  <td class="rating">{formatDvoa(homeDvoa)}</td>
-                  <td class="rating">
-                    {homeDvoa === undefined || awayDvoa === undefined
-                      ? "—"
-                      : `${differenceFormat.format(homeDvoa - awayDvoa)} pp`}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <header class="week-header">
+        <h1>{title}</h1>
+        <p>DVOA values are mock data. The difference is home minus away in percentage points.</p>
+      </header>
+
+      <ul class="games" aria-label={`Games for ${title}`}>
+        {games.map(({ teams: { away, home }, status }) => {
+          const awayId = teamsByName.get(away.name);
+          const homeId = teamsByName.get(home.name);
+          const awayDvoa = awayId === undefined ? undefined : ratings.get(awayId);
+          const homeDvoa = homeId === undefined ? undefined : ratings.get(homeId);
+          const hasFinalScore =
+            status === "Final" && away.score !== undefined && home.score !== undefined;
+          const difference = homeDvoa === undefined || awayDvoa === undefined
+            ? "—"
+            : `${differenceFormat.format(homeDvoa - awayDvoa)} pp`;
+          const matchup = [
+            { side: "Away", team: away, id: awayId, dvoa: awayDvoa },
+            { side: "Home", team: home, id: homeId, dvoa: homeDvoa },
+          ];
+
+          return (
+            <li class="game-card">
+              <table aria-label={`${away.name} at ${home.name}`}>
+                <thead>
+                  <tr>
+                    <th scope="col">Team</th>
+                    {hasFinalScore && <th scope="col" class="value">Final</th>}
+                    <th scope="col" class="value">DVOA</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {matchup.map(({ side, team, id, dvoa }) => (
+                    <tr>
+                      <th scope="row">
+                        <div class="team">
+                          {id && <img src={`/teams/${id}/logo.png`} alt="" width="40" height="40" />}
+                          <div>
+                            <span class="side">{side}</span>
+                            {id ? <a href={`/teams/${id}`}>{team.name}</a> : team.name}
+                          </div>
+                        </div>
+                      </th>
+                      {hasFinalScore && <td class="value score">{team.score}</td>}
+                      <td class="value">{formatDvoa(dvoa)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div class="difference">
+                <span>DVOA difference</span>
+                <strong class="value">{difference}</strong>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </main>
   </body>
 </html>
 
 <style>
+  * {
+    box-sizing: border-box;
+  }
+
   body {
     margin: 0;
     min-height: 100vh;
     background: linear-gradient(135deg, var(--bg-gradient-start), var(--bg-gradient-end));
     color: var(--text-primary);
-    font-family: system-ui, sans-serif;
+    font-family:
+      -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+      Ubuntu, Cantarell, sans-serif;
   }
 
   main {
-    max-width: 60rem;
+    max-width: 1000px;
     margin: auto;
-    padding: 2rem clamp(0.75rem, 4vw, 2rem);
+    padding: 40px 20px;
+  }
+
+  .week-header {
+    margin-bottom: 24px;
+    text-align: center;
   }
 
   h1 {
     margin: 0;
     font-size: var(--font-2xl);
+    letter-spacing: -0.5px;
   }
 
   p {
+    margin: 8px 0 0;
     color: var(--text-secondary);
+    font-size: var(--font-sm);
   }
 
   .games {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .game-card {
+    padding: 20px;
     background: var(--bg-white);
-    border: 1px solid var(--border-light);
-    border-radius: 1rem;
-    overflow: hidden;
+    border-radius: 20px;
+    box-shadow: 0 20px 60px var(--shadow-xl);
   }
 
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: var(--font-sm);
   }
 
   th,
   td {
-    padding: 0.75rem clamp(0.25rem, 2vw, 1rem);
+    padding: 10px 0;
     text-align: left;
   }
 
-  td {
+  thead th,
+  .side {
+    color: var(--text-muted);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  thead th {
+    padding-top: 0;
+  }
+
+  tbody tr {
     border-top: 1px solid var(--border-light);
   }
 
-  .score {
-    display: block;
-    font-variant-numeric: tabular-nums;
+  tbody th {
+    color: var(--text-secondary);
+    font-weight: 600;
   }
 
-  .rating {
+  .team {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .team img {
+    flex: none;
+    padding: 4px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 4px 12px var(--shadow-md);
+    object-fit: contain;
+  }
+
+  .side {
+    display: block;
+    margin-bottom: 2px;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  a:hover,
+  a:focus-visible {
+    text-decoration: underline;
+  }
+
+  .value {
+    padding-left: 12px;
     text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+  }
+
+  .score {
+    font-weight: 700;
+  }
+
+  .difference {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 6px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--bg-white-overlay);
+    box-shadow: inset 0 0 0 1px var(--accent-primary);
+    color: var(--text-secondary);
+    font-size: var(--font-sm);
+  }
+
+  .difference strong {
+    color: var(--text-primary);
+  }
+
+  @media (max-width: 769px) {
+    main {
+      max-width: 520px;
+      padding: 24px 12px;
+    }
+
+    .games {
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    .game-card {
+      padding: 16px;
+    }
   }
 </style>
