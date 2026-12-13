@@ -7,6 +7,12 @@ export default defineConfig({
   base: "/",
   env: {
     schema: {
+      DVOA_SOURCE: envField.enum({
+        context: "server",
+        access: "public",
+        values: ["ftn", "mock"],
+        default: "ftn",
+      }),
       SCHEDULE_SOURCE: envField.string({
         context: "server",
         access: "public",

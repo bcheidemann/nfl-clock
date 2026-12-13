@@ -1,7 +1,11 @@
+import { DVOA_SOURCE } from "astro:env/server";
+import { ftnSource } from "./sources/ftn";
 import { mockSource } from "./sources/mock";
 import type { DvoaSource } from "./types";
 
-const source: DvoaSource = mockSource;
+const sources = { ftn: ftnSource, mock: mockSource } satisfies Record<string, DvoaSource>;
 
-export const loadDvoa = (season: number, week: number) =>
-  source.fetchRatings(season, week);
+export const loadDvoa = async (season: number, week: number) => {
+  const source: DvoaSource = sources[DVOA_SOURCE];
+  return { ...(await source.fetchRatings(season, week)), source: DVOA_SOURCE };
+};

@@ -1,6 +1,11 @@
 export type TeamDvoa = ReadonlyMap<string, number>;
 
-export type DvoaSource = {
+export type DvoaSnapshot = {
   /** Ratings in percent, keyed by the team IDs in src/teams.ts. */
-  fetchRatings: (season: number, week: number) => Promise<TeamDvoa>;
+  ratings: TeamDvoa;
+  throughWeek?: number;
+};
+
+export type DvoaSource = {
+  fetchRatings: (season: number, week: number) => Promise<DvoaSnapshot>;
 };

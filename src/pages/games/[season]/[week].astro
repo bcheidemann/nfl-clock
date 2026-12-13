@@ -44,7 +44,7 @@ export async function getStaticPaths() {
 
   return Promise.all(
     schedule.map(async ({ season, week, number, label, games }, index) => {
-      const ratings = await loadDvoa(Number(season), number);
+      const dvoa = await loadDvoa(Number(season), number);
       const seasonOptions = seasons.map((year) => {
         const available = schedule.filter((entry) => entry.season === year);
         const target = available.find((entry) => entry.week === week)
@@ -57,7 +57,7 @@ export async function getStaticPaths() {
         params: { season, week },
         props: {
           games: games.sort((a, b) => a.date.getTime() - b.date.getTime()),
-          ratings,
+          dvoa,
           label,
           seasonOptions,
           weekOptions: schedule.filter((entry) => entry.season === season)
@@ -74,7 +74,13 @@ export async function getStaticPaths() {
 }
 
 const { season, week } = Astro.params;
-const { games, ratings, label, seasonOptions, weekOptions, previous, next } = Astro.props;
+const { games, dvoa, label, seasonOptions, weekOptions, previous, next } = Astro.props;
+const { ratings, source, throughWeek } = dvoa;
+const ratingsLabel = source === "mock"
+  ? "DVOA values are mock data."
+  : throughWeek === undefined
+    ? "FTN DVOA is unavailable for this season."
+    : `FTN DVOA through Week ${throughWeek} of the ${season} season.`;
 const title = `${season} · ${label}`;
 const teamsByName = new Map(teams.map((team) => [team.name, team.id]));
 const formatDvoa = (value: number | undefined) =>
@@ -99,7 +105,7 @@ const differenceFormat = new Intl.NumberFormat("en-US", {
     <main>
       <header class="week-header">
         <h1>{title}</h1>
-        <p>DVOA values are mock data. The difference is home minus away in percentage points.</p>
+        <p>{ratingsLabel} The difference is home minus away in percentage points.</p>
       </header>
 
       <nav class="week-nav" aria-label="Schedule navigation">
