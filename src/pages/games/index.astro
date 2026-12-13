@@ -1,0 +1,16 @@
+---
+import GamesWeekPage from "../../components/GamesWeekPage.astro";
+import {
+  buildWeekPageProps,
+  findCurrentWeekIndex,
+  getEasternToday,
+  getScheduleWeeks,
+} from "../../lib/games";
+
+const schedule = await getScheduleWeeks();
+const today = getEasternToday();
+const currentIndex = findCurrentWeekIndex(schedule, today);
+const props = await buildWeekPageProps(schedule, currentIndex, today);
+---
+
+<GamesWeekPage {...props} />
