@@ -1,12 +1,9 @@
 name: Deploy to GitHub Pages
 
 on:
-  # Run nightly at 2 AM UTC
   schedule:
     - cron: '0 2 * * *'
-  # Allow manual trigger
   workflow_dispatch:
-  # Also run on push to main (optional)
   push:
     branches:
       - main
