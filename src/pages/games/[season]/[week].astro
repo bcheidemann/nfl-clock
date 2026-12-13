@@ -1,5 +1,6 @@
 ---
 import { getCollection } from "astro:content";
+import { Temporal } from "temporal-polyfill";
 import { loadDvoa } from "../../../lib/dvoa";
 import type { GameSchema } from "../../../lib/schedule/types";
 import { teams } from "../../../teams";
@@ -16,28 +17,65 @@ export async function getStaticPaths() {
     weeks.set(key, games);
   }
 
+  const schedule = Array.from(weeks, ([key, games]) => {
+    const [season, week] = key.split("/");
+    const { week: number, type } = games[0].season;
+    const label = type === "Preseason" ? `Preseason Week ${number}`
+      : type === "Regular Season" ? `Week ${number}` : type;
+    return { season, week, number, label, path: `/games/${key}`, games };
+  }).sort((a, b) =>
+    Number(a.season) - Number(b.season) ||
+    Number(b.week.startsWith("preseason-")) - Number(a.week.startsWith("preseason-")) ||
+    a.number - b.number,
+  );
+  const seasons = [...new Set(schedule.map(({ season }) => season))].reverse();
+
+  const easternTimeZone = "America/New_York";
+  const today = Temporal.Now.plainDateISO(easternTimeZone).toString();
+  const weekStarts = new Map(schedule.map(({ path, games }) => {
+    const firstKickoff = Math.min(...games.map(({ date }) => date.getTime()));
+    const kickoffDay = Temporal.Instant.fromEpochMilliseconds(firstKickoff)
+      .toZonedDateTimeISO(easternTimeZone)
+      .toPlainDate();
+    // NFL schedule weeks run Tuesday through Monday in Eastern time.
+    const weekStart = kickoffDay.subtract({ days: (kickoffDay.dayOfWeek + 5) % 7 });
+    return [path, { start: weekStart.toString(), end: weekStart.add({ days: 7 }).toString() }] as const;
+  }));
+
   return Promise.all(
-    Array.from(weeks, async ([key, games]) => {
-      const [season, week] = key.split("/");
-      const ratings = await loadDvoa(Number(season), games[0].season.week);
+    schedule.map(async ({ season, week, number, label, games }, index) => {
+      const ratings = await loadDvoa(Number(season), number);
+      const seasonOptions = seasons.map((year) => {
+        const available = schedule.filter((entry) => entry.season === year);
+        const target = available.find((entry) => entry.week === week)
+          ?? available.find((entry) => entry.week === "1")
+          ?? available[0];
+        return { year, path: target.path };
+      });
 
       return {
         params: { season, week },
         props: {
           games: games.sort((a, b) => a.date.getTime() - b.date.getTime()),
           ratings,
+          label,
+          seasonOptions,
+          weekOptions: schedule.filter((entry) => entry.season === season)
+            .map(({ week, label, path }) => {
+              const { start, end } = weekStarts.get(path)!;
+              return { week, label, path, start, end, current: start <= today && today < end };
+            }),
+          previous: schedule[index - 1]?.path,
+          next: schedule[index + 1]?.path,
         },
       };
     }),
   );
 }
 
-const { season } = Astro.params;
-const { games, ratings } = Astro.props;
-const { week, type } = games[0].season;
-const title = type === "Preseason"
-  ? `${season} Preseason · Week ${week}`
-  : `${season} · Week ${week}`;
+const { season, week } = Astro.params;
+const { games, ratings, label, seasonOptions, weekOptions, previous, next } = Astro.props;
+const title = `${season} · ${label}`;
 const teamsByName = new Map(teams.map((team) => [team.name, team.id]));
 const formatDvoa = (value: number | undefined) =>
   value === undefined ? "—" : `${value.toFixed(1)}%`;
@@ -63,6 +101,37 @@ const differenceFormat = new Intl.NumberFormat("en-US", {
         <h1>{title}</h1>
         <p>DVOA values are mock data. The difference is home minus away in percentage points.</p>
       </header>
+
+      <nav class="week-nav" aria-label="Schedule navigation">
+        <label>
+          Season
+          <select data-schedule-picker disabled={seasonOptions.length === 1}>
+            {seasonOptions.map(({ year, path }) => (
+              <option value={path} selected={year === season}>{year}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Week
+          <select data-schedule-picker>
+            {weekOptions.map((option) => (
+              <option
+                value={option.path}
+                selected={option.week === week}
+                data-label={option.label}
+                data-start={option.start}
+                data-end={option.end}
+              >{option.current ? `${option.label} (Current week)` : option.label}</option>
+            ))}
+          </select>
+        </label>
+        {previous
+          ? <a href={previous} rel="prev">Previous week</a>
+          : <span aria-disabled="true">Previous week</span>}
+        {next
+          ? <a href={next} rel="next">Next week</a>
+          : <span aria-disabled="true">Next week</span>}
+      </nav>
 
       <ul class="games" aria-label={`Games for ${title}`}>
         {games.map(({ teams: { away, home }, status }) => {
@@ -120,6 +189,22 @@ const differenceFormat = new Intl.NumberFormat("en-US", {
   </body>
 </html>
 
+<script>
+  import { Temporal } from "temporal-polyfill";
+
+  const today = Temporal.Now.plainDateISO("America/New_York").toString();
+  for (const option of document.querySelectorAll<HTMLOptionElement>("option[data-start][data-end][data-label]")) {
+    const { start, end, label } = option.dataset;
+    if (start && end && label) {
+      option.textContent = start <= today && today < end ? `${label} (Current week)` : label;
+    }
+  }
+
+  for (const picker of document.querySelectorAll<HTMLSelectElement>("[data-schedule-picker]")) {
+    picker.addEventListener("change", () => window.location.assign(picker.value));
+  }
+</script>
+
 <style>
   * {
     box-sizing: border-box;
@@ -156,6 +241,58 @@ const differenceFormat = new Intl.NumberFormat("en-US", {
     margin: 8px 0 0;
     color: var(--text-secondary);
     font-size: var(--font-sm);
+  }
+
+  .week-nav {
+    display: grid;
+    grid-template-columns: auto auto auto auto;
+    align-items: end;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .week-nav label {
+    display: grid;
+    gap: 4px;
+    color: var(--text-secondary);
+    font-size: var(--font-sm);
+    font-weight: 600;
+  }
+
+  .week-nav a,
+  .week-nav span,
+  .week-nav select {
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-light);
+    border-radius: 10px;
+    background: var(--bg-white);
+    color: var(--text-primary);
+    font: inherit;
+  }
+
+  .week-nav a,
+  .week-nav span {
+    display: grid;
+    place-items: center;
+    text-align: center;
+    font-size: var(--font-sm);
+    font-weight: 600;
+  }
+
+  .week-nav a:hover {
+    border-color: var(--accent-primary);
+  }
+
+  .week-nav span,
+  .week-nav select:disabled {
+    color: var(--text-muted);
+  }
+
+  .week-nav select {
+    width: 100%;
+    color-scheme: light dark;
   }
 
   .games {
@@ -269,6 +406,11 @@ const differenceFormat = new Intl.NumberFormat("en-US", {
     main {
       max-width: 520px;
       padding: 24px 12px;
+    }
+
+    .week-nav {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      justify-content: stretch;
     }
 
     .games {

@@ -84,14 +84,16 @@ export const nflverseSource: ScheduleSource = {
       const cursor = reader.getCursor();
       let record: unknown;
       while ((record = await cursor.next())) {
-        if (seasonSchema.parse(record).season !== currentSeason) {
+        const { season } = seasonSchema.parse(record);
+        // Since 2020, all franchises have used their current home markets.
+        if (season < 2020 || season > currentSeason) {
           continue;
         }
         const row = rowSchema.parse(record);
 
         games.push({
           id: row.game_id,
-          season: { year: currentSeason, type: GAME_TYPE_NAMES[row.game_type], week: row.week },
+          season: { year: season, type: GAME_TYPE_NAMES[row.game_type], week: row.week },
           teams: {
             away: { name: row.away_team, score: row.away_score ?? undefined },
             home: { name: row.home_team, score: row.home_score ?? undefined },

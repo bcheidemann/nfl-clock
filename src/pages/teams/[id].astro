@@ -5,9 +5,12 @@ import { getCollection } from "astro:content";
 import TeamScheduleList from "../../components/TeamScheduleList.astro";
 
 export async function getStaticPaths() {
-    const allGames = (await getCollection("schedule")).map(
+    const schedule = (await getCollection("schedule")).map(
         (entry) => entry.data,
     );
+
+    const latestSeason = Math.max(...schedule.map((game) => game.season.year));
+    const allGames = schedule.filter((game) => game.season.year === latestSeason);
 
     return teams.map((team) => ({
         params: {
